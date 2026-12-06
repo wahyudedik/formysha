@@ -23,7 +23,7 @@ class ResolveTenant
         $tenant = $this->resolveTenant($request);
 
         if ($tenant && ! $tenant->is_active) {
-            abort(403, 'Akun tenant tidak aktif.');
+            abort(403, __('common.tenant_suspended'));
         }
 
         // Set tenant in service and as singleton

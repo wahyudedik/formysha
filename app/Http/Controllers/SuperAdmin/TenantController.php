@@ -7,6 +7,7 @@ use App\Models\ClinicalNote;
 use App\Models\Referral;
 use App\Models\Staff;
 use App\Models\Tenant;
+use App\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -14,6 +15,10 @@ use Illuminate\View\View;
 
 class TenantController extends Controller
 {
+    public function __construct(
+        private AuditService $auditService,
+    ) {}
+
     /**
      * Display a listing of tenants.
      */
@@ -67,6 +72,8 @@ class TenantController extends Controller
     {
         $tenant->loadCount('users', 'children', 'subscriptions');
 
+        $tenantUsers = $tenant->users()->latest()->paginate(10);
+
         // Load B2B data if this is a B2B tenant
         $b2bData = null;
         if ($tenant->isB2B()) {
@@ -114,7 +121,7 @@ class TenantController extends Controller
             ];
         }
 
-        return view('super-admin.tenants.show', compact('tenant', 'b2bData'));
+        return view('super-admin.tenants.show', compact('tenant', 'b2bData', 'tenantUsers'));
     }
 
     /**
@@ -160,9 +167,13 @@ class TenantController extends Controller
     {
         $tenant->update(['is_active' => ! $tenant->is_active]);
 
-        $status = $tenant->is_active ? 'diaktifkan' : 'dinonaktifkan';
+        $this->auditService->tenantStatusToggled($tenant, (bool) $tenant->is_active);
 
-        return redirect()->route('super-admin.tenants.index')
-            ->with('success', "Tenant berhasil {$status}.");
+        $status = $tenant->is_active
+            ? __('super_admin.tenant_activated')
+            : __('super_admin.tenant_deactivated');
+
+        return redirect()->route('super-admin.tenants.show', $tenant)
+            ->with('status', $status);
     }
 }

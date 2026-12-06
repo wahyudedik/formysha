@@ -6,6 +6,7 @@ return [
     'warnings' => 'Warnings',
     'info_label' => 'Info',
     'log_size' => 'Log Size',
+    'log_files' => 'Log files read:',
     'search_placeholder' => 'Search error message...',
     'copy_all' => 'Copy All',
     'clear_log' => 'Clear Log',
@@ -18,4 +19,7 @@ return [
     'copy_success' => 'Log entry copied successfully!',
     'copy_all_success' => 'All logs copied successfully!',
     'no_logs_to_copy' => 'No logs to copy.',
+    'parse_warning_badge' => 'Log could not be parsed',
+    'parse_warning_partial' => 'Some log entries were corrupted and skipped. Other entries are still shown.',
+    'parse_warning_unreadable' => 'The log file is unreadable or its format is unrecognised.',
 ];

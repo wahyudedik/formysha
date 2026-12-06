@@ -6,6 +6,7 @@ return [
     'warnings' => 'Warnings',
     'info_label' => 'Info',
     'log_size' => 'Ukuran Log',
+    'log_files' => 'File log dibaca:',
     'search_placeholder' => 'Cari error message...',
     'copy_all' => 'Copy Semua',
     'clear_log' => 'Hapus Log',
@@ -18,4 +19,7 @@ return [
     'copy_success' => 'Log entry berhasil dicopy!',
     'copy_all_success' => 'Semua log berhasil dicopy!',
     'no_logs_to_copy' => 'Tidak ada log untuk dicopy.',
+    'parse_warning_badge' => 'Log tidak dapat di-parse',
+    'parse_warning_partial' => 'Sebagian entri log rusak dan dilewati. Entri lain tetap ditampilkan.',
+    'parse_warning_unreadable' => 'File log tidak dapat dibaca atau formatnya tidak dikenali.',
 ];

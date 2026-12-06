@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Services\TenantService;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureWriteAccess
@@ -69,19 +70,29 @@ class EnsureWriteAccess
      * A subscription counts as active only when its status is "active"
      * (the activeSubscription relation filters on status) and its
      * "ends_at" date — when present — has not passed yet.
+     *
+     * Hasil di-cache singkat (5 menit) per tenant agar setiap request tulis
+     * tidak melakukan query subscription berulang. Status tetap akurat karena
+     * cache key memakai tenant id dan TTL pendek.
      */
     private function hasActiveSubscription(Tenant $tenant): bool
     {
-        $subscription = $tenant->activeSubscription;
+        return Cache::remember(
+            "tenant:{$tenant->id}:active_subscription",
+            300,
+            function () use ($tenant): bool {
+                $subscription = $tenant->activeSubscription;
 
-        if (! $subscription) {
-            return false;
-        }
+                if (! $subscription) {
+                    return false;
+                }
 
-        if ($subscription->ends_at && $subscription->ends_at->isPast()) {
-            return false;
-        }
+                if ($subscription->ends_at && $subscription->ends_at->isPast()) {
+                    return false;
+                }
 
-        return true;
+                return true;
+            }
+        );
     }
 }

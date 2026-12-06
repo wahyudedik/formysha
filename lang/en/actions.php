@@ -29,4 +29,6 @@ return [
     'saving' => 'Saving...',
     'add' => 'Add',
     'view' => 'View',
+    'reset' => 'Reset',
+    'action' => 'Action',
 ];

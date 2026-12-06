@@ -27,9 +27,10 @@ use App\Http\Controllers\SearchController;
 use App\Http\Controllers\TimelineController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// Route action WAJIB non-Closure agar `php artisan route:cache` tidak gagal
+// ("Unable to prepare route [GET /] for serialization. Uses Closure.").
+// Route::view() menghasilkan action string, bukan Closure -> aman di-cache.
+Route::view('/', 'welcome')->name('home');
 
 // Static pages
 Route::get('/tentang-kami', [PageController::class, 'about'])->name('pages.about');

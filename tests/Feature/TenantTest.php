@@ -122,10 +122,15 @@ describe('Tenant Management (Super Admin)', function () {
 
         $this->actingAs($admin)
             ->post(route('super-admin.tenants.toggle-status', $tenant))
-            ->assertRedirect(route('super-admin.tenants.index'));
+            ->assertRedirect(route('super-admin.tenants.show', $tenant));
 
         $tenant->refresh();
         expect($tenant->is_active)->toBeFalse();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'tenant.status_toggled',
+            'auditable_id' => $tenant->id,
+        ]);
     });
 
     it('allows super admin to delete a tenant', function () {

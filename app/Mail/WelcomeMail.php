@@ -91,6 +91,12 @@ class WelcomeMail extends Mailable implements ShouldQueue
                     </p>
                 </div>
                 <div style="background-color: #f8fafc; padding: 20px 30px; text-align: center; border-top: 1px solid #e2e8f0;">
+                    <p style="color: #94a3b8; font-size: 12px; margin: 0 0 8px;">
+                        {!! __('common.support_whatsapp_footer') !!}:
+                        <a href="https://wa.me/{{ config('app.support_whatsapp') }}" style="color: #0284c7; text-decoration: none;">
+                            {{ config('app.support_whatsapp') }}
+                        </a>
+                    </p>
                     <p style="color: #94a3b8; font-size: 12px; margin: 0;">
                         © {{ date('Y') }} ForMysha — formysha.my.id<br>
                         <em>Every Moment, Every Memory, One Lifetime.</em>

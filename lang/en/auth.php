@@ -20,4 +20,13 @@ return [
     'resend_verification' => 'Resend verification email',
     'reset_password_title' => 'Reset Password',
     'send_reset_link' => 'Send Reset Link',
+    'verify_email_subject' => 'Verify Your Email Address',
+    'verify_email_line' => 'Please click the button below to verify your email address.',
+    'verify_email_action' => 'Verify Email Address',
+    'verify_email_no_action' => 'If you did not create an account, no further action is required.',
+    'verify_email_page_title' => 'Verify Email 📧',
+    'verify_email_page_desc' => 'Thanks for signing up! Before getting started, please verify your email address by clicking the link we sent you.',
+    'verify_email_link_sent' => 'A new verification link has been sent to the email address you provided during registration.',
+    'sending' => 'Sending...',
+    'resend_verification_email' => 'Resend Verification Email',
 ];

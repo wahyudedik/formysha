@@ -29,4 +29,6 @@ return [
     'saving' => 'Menyimpan...',
     'add' => 'Tambah',
     'view' => 'Lihat',
+    'reset' => 'Reset',
+    'action' => 'Aksi',
 ];

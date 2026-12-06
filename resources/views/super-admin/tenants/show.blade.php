@@ -213,6 +213,90 @@
                     @endif
                 @endif
 
+                {{-- Tenant Users --}}
+                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft overflow-hidden mb-6">
+                    <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <h3 class="font-semibold text-gray-800 dark:text-gray-100">👥 {{ __('super_admin.tenant_users') }}</h3>
+                        <a href="{{ route('super-admin.users.index', ['tenant_id' => $tenant->id]) }}"
+                           class="btn-secondary text-sm min-h-[44px] inline-flex items-center justify-center">
+                            {{ __('common.view_all') }}
+                        </a>
+                    </div>
+
+                    @if ($tenantUsers->isEmpty())
+                        <x-empty-state icon="👥" :description="__('super_admin.tenant_users_empty')" />
+                    @else
+                        <div class="p-4 sm:p-6">
+                            <div class="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+                                <table class="w-full text-sm">
+                                    <thead>
+                                        <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
+                                            <th class="py-3 px-4 font-medium">{{ __('super_admin.user') }}</th>
+                                            <th class="py-3 px-4 font-medium">{{ __('super_admin.email') }}</th>
+                                            <th class="py-3 px-4 font-medium">{{ __('super_admin.email_status') }}</th>
+                                            <th class="py-3 px-4 font-medium text-right">{{ __('actions.action') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-50 dark:divide-gray-700/50">
+                                        @foreach ($tenantUsers as $tenantUser)
+                                            <tr class="hover:bg-gray-50/70 dark:hover:bg-gray-700/30 transition-colors">
+                                                <td class="py-3 px-4 text-gray-800 dark:text-gray-100">{{ $tenantUser->name }}</td>
+                                                <td class="py-3 px-4 text-gray-600 dark:text-gray-300 break-all">{{ $tenantUser->email }}</td>
+                                                <td class="py-3 px-4">
+                                                    @if ($tenantUser->hasVerifiedEmail())
+                                                        <span class="inline-flex items-center px-2 py-1 rounded-lg text-xs font-medium bg-mintGreen-100 text-mintGreen-600 dark:bg-mintGreen-950/30 dark:text-mintGreen-400">
+                                                            ✓ {{ __('super_admin.verified') }}
+                                                        </span>
+                                                    @else
+                                                        <span class="inline-flex items-center px-2 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                                                            {{ __('super_admin.unverified') }}
+                                                        </span>
+                                                    @endif
+                                                </td>
+                                                <td class="py-3 px-4">
+                                                    <div class="flex justify-end">
+                                                        @if ($tenantUser->hasVerifiedEmail())
+                                                            <form method="POST" action="{{ route('super-admin.users.unverify-email', $tenantUser) }}"
+                                                                  class="inline-flex"
+                                                                  x-data="{ loading: false }" @submit="loading = true">
+                                                                @csrf
+                                                                <button type="submit" :disabled="loading"
+                                                                        class="inline-flex items-center justify-center rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 px-3 py-2 min-h-[44px] text-xs font-medium text-gray-700 dark:text-gray-200 transition disabled:opacity-60">
+                                                                    ✖ {{ __('super_admin.unverify') }}
+                                                                </button>
+                                                            </form>
+                                                        @else
+                                                            <form method="POST" action="{{ route('super-admin.users.verify-email', $tenantUser) }}"
+                                                                  class="inline-flex"
+                                                                  x-data="{ loading: false }" @submit="loading = true">
+                                                                @csrf
+                                                                <button type="submit" :disabled="loading"
+                                                                        class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-mintGreen-300 hover:bg-mintGreen-400 px-3 py-2 min-h-[44px] text-xs font-semibold text-gray-800 transition disabled:opacity-60">
+                                                                    <svg x-show="loading" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" style="display: none;">
+                                                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                                                    </svg>
+                                                                    <span x-show="!loading">✓ {{ __('super_admin.verify_manually') }}</span>
+                                                                </button>
+                                                            </form>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            @if ($tenantUsers->hasPages())
+                                <div class="mt-4">
+                                    {{ $tenantUsers->links() }}
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {{-- Detail Info --}}
                     <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft overflow-hidden">

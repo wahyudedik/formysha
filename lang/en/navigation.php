@@ -27,6 +27,7 @@ return [
     'analytics' => 'Analytics',
     'monitoring' => 'Monitoring',
     'audit_logs' => 'Audit Logs',
+    'users' => 'Users',
     'error_logs' => 'Error Logs',
     'plugins' => 'Plugins',
     'admin_menu' => '🛡️ Admin Menu',

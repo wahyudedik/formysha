@@ -27,6 +27,7 @@ return [
     'analytics' => 'Analitik',
     'monitoring' => 'Monitoring',
     'audit_logs' => 'Log Audit',
+    'users' => 'Pengguna',
     'error_logs' => 'Error Logs',
     'plugins' => 'Plugin',
     'admin_menu' => '🛡️ Menu Admin',

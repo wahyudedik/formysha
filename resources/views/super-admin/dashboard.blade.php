@@ -240,7 +240,11 @@
                 {{-- Quick Actions --}}
                 <div class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow-soft p-4 sm:p-6">
                     <h3 class="font-semibold text-gray-800 dark:text-gray-100 mb-4">🚀 {{ __('super_admin.quick_actions') }}</h3>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                        <a href="{{ route('super-admin.users.index') }}" class="flex flex-col items-center gap-2 p-4 rounded-xl bg-mintGreen-50 dark:bg-mintGreen-950/30 hover:bg-mintGreen-100 dark:hover:bg-mintGreen-950/50 transition text-center min-h-[44px] justify-center">
+                            <span class="text-2xl">👥</span>
+                            <span class="text-xs font-medium text-mintGreen-700 dark:text-mintGreen-400">{{ __('navigation.users') }}</span>
+                        </a>
                         <a href="{{ route('super-admin.tenants.create') }}" class="flex flex-col items-center gap-2 p-4 rounded-xl bg-skyBlue-50 dark:bg-skyBlue-950/30 hover:bg-skyBlue-100 dark:hover:bg-skyBlue-950/50 transition text-center min-h-[44px] justify-center">
                             <span class="text-2xl">➕</span>
                             <span class="text-xs font-medium text-skyBlue-700 dark:text-skyBlue-400">{{ __('actions.add') }} {{ __('navigation.tenants') }}</span>

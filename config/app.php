@@ -17,6 +17,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Support WhatsApp Number
+    |--------------------------------------------------------------------------
+    |
+    | Nomor WhatsApp Super Admin yang ditampilkan di UI (halaman verifikasi
+    | email, footer halaman tamu, email notifikasi, dsb.). Format internasional
+    | tanpa tanda "+" — mis. 6281529211963 menjadi https://wa.me/6281529211963.
+    |
+    */
+
+    'support_whatsapp' => env('SUPPORT_WHATSAPP', '6281529211963'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |

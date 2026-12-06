@@ -9,6 +9,7 @@ use App\Http\Controllers\SuperAdmin\PaymentController;
 use App\Http\Controllers\SuperAdmin\PlanController;
 use App\Http\Controllers\SuperAdmin\PluginController;
 use App\Http\Controllers\SuperAdmin\TenantController;
+use App\Http\Controllers\SuperAdmin\UserController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -61,6 +62,14 @@ Route::middleware(['auth', 'verified', 'role:super_admin'])
 
         // Plugin Management
         Route::resource('plugins', PluginController::class)->except(['create', 'edit']);
+
+        // User Management (manual email verification)
+        Route::get('/users', [UserController::class, 'index'])
+            ->name('users.index');
+        Route::post('/users/{user}/verify-email', [UserController::class, 'verifyEmail'])
+            ->name('users.verify-email');
+        Route::post('/users/{user}/unverify-email', [UserController::class, 'unverifyEmail'])
+            ->name('users.unverify-email');
 
         // Error Logs
         Route::get('/error-logs', [ErrorLogController::class, 'index'])

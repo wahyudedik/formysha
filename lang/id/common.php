@@ -60,7 +60,12 @@ return [
     'dashboard' => 'Dashboard',
     'status' => 'Status',
     'connection' => 'Koneksi',
-    'tenant_suspended' => 'Akun Anda dinonaktifkan. Hubungi tim dukungan.',
+    'tenant_suspended' => 'Akun organisasi tidak aktif.',
+    'tenant_not_found' => 'Akun organisasi tidak ditemukan.',
     'cancel' => 'Batal',
     'confirm_delete' => 'Ya, Hapus',
+    'support_whatsapp_title' => 'Butuh Verifikasi Manual?',
+    'support_whatsapp_body' => 'Belum menerima email verifikasi? Hubungi Super Admin via WhatsApp untuk verifikasi manual akun Anda.',
+    'support_whatsapp_cta' => 'Hubungi via WhatsApp',
+    'support_whatsapp_footer' => 'Bantuan: Hubungi Super Admin via WhatsApp',
 ];

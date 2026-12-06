@@ -24,6 +24,18 @@
                     </div>
                 @endif
 
+                {{-- Parse Status Warning --}}
+                @if (($parseStatus ?? 'ok') !== 'ok')
+                    <div class="mb-4 flex flex-col sm:flex-row sm:items-center gap-2 p-4 bg-warmYellow-50 dark:bg-warmYellow-950/30 border border-warmYellow-200 dark:border-warmYellow-800 rounded-xl text-sm text-warmYellow-700 dark:text-warmYellow-300">
+                        <span class="inline-flex items-center gap-1.5 font-semibold">
+                            ⚠️ {{ __('error_logs.parse_warning_badge') }}
+                        </span>
+                        <span class="text-warmYellow-600 dark:text-warmYellow-400">
+                            {{ ($parseStatus ?? '') === 'partial' ? __('error_logs.parse_warning_partial') : __('error_logs.parse_warning_unreadable') }}
+                        </span>
+                    </div>
+                @endif
+
                 {{-- Stats Cards --}}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                     <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft p-5 border border-gray-100 dark:border-gray-700">
@@ -82,6 +94,16 @@
                         </div>
                     </div>
                 </div>
+
+                {{-- Log files read (daily rotate aware) --}}
+                @if (! empty($logFiles))
+                    <div class="mb-6 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                        <span class="font-semibold text-gray-600 dark:text-gray-300">{{ __('error_logs.log_files') }}</span>
+                        @foreach ($logFiles as $logFileName)
+                            <span class="inline-flex items-center rounded-full bg-gray-100 dark:bg-gray-700 px-2.5 py-1 font-mono">{{ $logFileName }}</span>
+                        @endforeach
+                    </div>
+                @endif
 
                 {{-- Filters & Actions --}}
                 <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft p-4 sm:p-6 border border-gray-100 dark:border-gray-700 mb-6">

@@ -98,6 +98,40 @@ class AuditService
     }
 
     /**
+     * Log manual email verification performed by a Super Admin.
+     */
+    public function userEmailVerifiedManually(User $user): AuditLog
+    {
+        return $this->log('user.email_verified_manually', $user, null, [], [
+            'by' => auth()->id(),
+            'email' => $user->email,
+            'verified_at' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Log manual revocation of email verification by a Super Admin.
+     */
+    public function userEmailUnverifiedManually(User $user): AuditLog
+    {
+        return $this->log('user.email_unverified_manually', $user, null, [], [
+            'by' => auth()->id(),
+            'email' => $user->email,
+        ]);
+    }
+
+    /**
+     * Log tenant status toggle (activate/deactivate).
+     */
+    public function tenantStatusToggled(Tenant $tenant, bool $isActive): AuditLog
+    {
+        return $this->log('tenant.status_toggled', $tenant, null, [], [
+            'is_active' => $isActive,
+            'by' => auth()->id(),
+        ]);
+    }
+
+    /**
      * Log an audit event with connection context.
      */
     public function logWithConnection(

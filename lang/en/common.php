@@ -59,7 +59,12 @@ return [
     'dashboard' => 'Dashboard',
     'status' => 'Status',
     'connection' => 'Connection',
-    'tenant_suspended' => 'Your account has been deactivated. Please contact the support team.',
+    'tenant_suspended' => 'The organization account is inactive.',
+    'tenant_not_found' => 'The organization account was not found.',
     'cancel' => 'Cancel',
     'confirm_delete' => 'Yes, Delete',
+    'support_whatsapp_title' => 'Need Manual Verification?',
+    'support_whatsapp_body' => "Haven't received the verification email? Contact the Super Admin via WhatsApp for manual account verification.",
+    'support_whatsapp_cta' => 'Contact via WhatsApp',
+    'support_whatsapp_footer' => 'Support: Contact Super Admin via WhatsApp',
 ];

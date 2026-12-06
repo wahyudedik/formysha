@@ -20,4 +20,13 @@ return [
     'resend_verification' => 'Kirim ulang email verifikasi',
     'reset_password_title' => 'Atur Ulang Kata Sandi',
     'send_reset_link' => 'Kirim Tautan Atur Ulang',
+    'verify_email_subject' => 'Verifikasi Alamat Email Anda',
+    'verify_email_line' => 'Silakan klik tombol di bawah ini untuk memverifikasi alamat email Anda.',
+    'verify_email_action' => 'Verifikasi Email',
+    'verify_email_no_action' => 'Jika Anda tidak membuat akun, tidak ada tindakan lebih lanjut yang diperlukan.',
+    'verify_email_page_title' => 'Verifikasi Email 📧',
+    'verify_email_page_desc' => 'Terima kasih telah mendaftar! Sebelum memulai, silakan verifikasi alamat email Anda dengan mengklik tautan yang kami kirimkan.',
+    'verify_email_link_sent' => 'Tautan verifikasi baru telah dikirim ke alamat email yang Anda berikan saat pendaftaran.',
+    'sending' => 'Mengirim...',
+    'resend_verification_email' => 'Kirim Ulang Email Verifikasi',
 ];

@@ -16,7 +16,9 @@
         <link href="https://fonts.bunny.net/css?family=nunito:400,500,600,700,800&display=swap" rel="stylesheet" />
 
         <!-- Scripts -->
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
+            @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @endif
 
         <style>
             .auth-split-gradient {
@@ -99,10 +101,18 @@
                     </div>
 
                     {{-- Footer links --}}
-                    <div class="mt-6 text-center">
+                    <div class="mt-6 flex flex-col items-center gap-3 text-center">
                         <a href="{{ url('/') }}" class="inline-flex items-center gap-1.5 text-sm text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
                             Kembali ke Beranda
+                        </a>
+                        <a href="https://wa.me/{{ config('app.support_whatsapp') }}"
+                           target="_blank" rel="noopener noreferrer"
+                           class="inline-flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
+                            <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.05-.52-.099-.148-.669-1.611-.916-2.206-.242-.579-.487-.5-.669-.51l-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.872.118.571-.085 1.758-.719 2.006-1.413.247-.694.247-1.289.173-1.413-.074-.124-.272-.198-.57-.347M12.05 21.785h-.004a8.9 8.9 0 01-4.532-1.24l-.325-.193-3.37.884.9-3.287-.212-.338a8.87 8.87 0 01-1.36-4.735c.002-4.906 3.996-8.898 8.906-8.898a8.85 8.85 0 016.294 2.607 8.84 8.84 0 012.603 6.298c-.002 4.906-3.996 8.902-8.9 8.902M20.52 3.449A11.78 11.78 0 0012.05.001C5.495.001.16 5.336.157 11.89c0 2.096.548 4.142 1.588 5.945L.057 24l6.305-1.654a11.86 11.86 0 005.686 1.448h.005c6.554 0 11.89-5.335 11.893-11.89a11.82 11.82 0 00-3.426-8.455z"/>
+                            </svg>
+                            {{ __('common.support_whatsapp_footer') }}
                         </a>
                     </div>
                 </div>
