@@ -300,10 +300,76 @@ resolve_php_bin() {
     return 1
 }
 
+#-------------------------------------------------------------------------------
+# Preflight binary PHP — FAIL FAST sebelum composer/artisan dijalankan
+#-------------------------------------------------------------------------------
+# Insiden produksi: `php` di PATH bisa saja PHP 8.5 TANPA ekstensi `redis`,
+# sementara .env memakai CACHE_STORE/SESSION_DRIVER/QUEUE_CONNECTION=redis.
+# Setiap `artisan` lalu fatal di PhpRedisConnector ("Class \"Redis\" not found"),
+# dan karena dijalankan sebagai `optimize:clear && config:cache`, config:cache
+# tidak pernah tereksekusi -> bootstrap/cache/config.php tidak terbentuk dan
+# konfigurasi baru tidak aktif. Karena itu binary diverifikasi SEBELUM langkah
+# apa pun yang menjalankan composer/artisan.
+PHP_PREFLIGHT_EXTS=("redis" "pdo_mysql" "mbstring")
+
+assert_php_binary_is_usable() {
+    local ext candidate alternative=""
+    local missing=()
+    local mods ver
+
+    if [[ ! -x "${PHP_BIN}" ]]; then
+        log_error "PHP CLI tidak dapat dieksekusi: ${PHP_BIN}. Set env PHP_BIN ke binary yang benar, mis. PHP_BIN=/www/server/php/84/bin/php bash ${SCRIPT_NAME}"
+    fi
+
+    if php_has_extensions "${PHP_BIN}" "${PHP_PREFLIGHT_EXTS[@]}"; then
+        log_success "Preflight PHP OK: ${PHP_BIN} punya ekstensi ${PHP_PREFLIGHT_EXTS[*]}."
+        return 0
+    fi
+
+    mods="$("${PHP_BIN}" -m 2>/dev/null || true)"
+    for ext in "${PHP_PREFLIGHT_EXTS[@]}"; do
+        grep -qi "^${ext}$" <<< "${mods}" || missing+=("${ext}")
+    done
+    ver="$("${PHP_BIN}" -r 'echo PHP_VERSION;' 2>/dev/null || echo '?')"
+
+    log_warn "Preflight PHP GAGAL: ${PHP_BIN} (versi ${ver}) tidak punya ekstensi wajib: ${missing[*]}"
+
+    # Auto-detect kandidat aaPanel: pakai binary PERTAMA yang lolos SEMUA
+    # ekstensi wajib, agar deploy tidak berhenti hanya karena `php` di PATH salah.
+    while IFS= read -r candidate; do
+        [[ -n "${candidate}" ]] || continue
+        [[ -x "${candidate}" ]] || continue
+        if [[ "${candidate}" == "${PHP_BIN}" ]]; then
+            continue
+        fi
+        if php_has_extensions "${candidate}" "${PHP_PREFLIGHT_EXTS[@]}"; then
+            alternative="${candidate}"
+            break
+        fi
+    done < <(ls -d /www/server/php/*/bin/php 2>/dev/null | sort -rV)
+
+    if [[ -n "${alternative}" ]]; then
+        log_warn "Binary PHP diganti: ${PHP_BIN} -> ${alternative} (kandidat pertama yang punya ${PHP_PREFLIGHT_EXTS[*]})."
+        log_warn "Alasan: binary lama tidak punya ekstensi ${missing[*]}; melanjutkan akan fatal di PhpRedisConnector."
+        PHP_BIN="${alternative}"
+        return 0
+    fi
+
+    log_warn "Tidak ada kandidat /www/server/php/*/bin/php yang punya ekstensi ${PHP_PREFLIGHT_EXTS[*]}."
+    log_warn "Saran: gunakan binary aaPanel PHP ${PHP_VERSION} yang lengkap, mis. /www/server/php/84/bin/php"
+    log_warn "  Cek manual : /www/server/php/84/bin/php -m"
+    log_warn "  Set env    : PHP_BIN=/www/server/php/84/bin/php bash ${SCRIPT_NAME}"
+    log_warn "  Atau pasang ekstensi: aaPanel > App Store > PHP ${PHP_VERSION} > Settings > Install extension (${missing[*]})."
+    log_error "Preflight PHP gagal — deploy dihentikan sebelum composer/artisan dijalankan."
+}
+
 PHP_BIN="$(resolve_php_bin || true)"
 if [[ -z "${PHP_BIN}" ]]; then
     log_error "PHP CLI tidak ditemukan. Di aaPanel: App Store -> PHP 8.5/8.4 -> Install, atau set env PHP_BIN=/www/server/php/85/bin/php lalu jalankan ulang."
 fi
+
+# Wajib: verifikasi binary PHP sebelum composer/artisan menyentuh aplikasi.
+assert_php_binary_is_usable
 
 export PATH="$(dirname "${PHP_BIN}"):${PATH}"
 export COMPOSER_ALLOW_SUPERUSER=1
