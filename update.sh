@@ -11,6 +11,13 @@
 #   - Path aplikasi di-auto-detect (/www/wwwroot/formysha.my.id).
 #   - PHP-FPM direstart via systemd ATAU init.d (aaPanel tidak memakai systemd).
 #   - Preflight ekstensi PHP berhenti SEBELUM maintenance mode diaktifkan.
+#   - Preflight BINARY PHP (PHP_PREFLIGHT_EXTS, identik dengan deploy.sh) menolak
+#     binary tanpa redis/pdo_mysql/mbstring dan otomatis memilih kandidat
+#     /www/server/php/*/bin/php yang lengkap SEBELUM composer/artisan dijalankan.
+#   - Langkah cache dijalankan SATU PER SATU (bukan rantai `&&`) sehingga satu
+#     kegagalan tidak menelan langkah berikutnya; langkah yang menulis
+#     bootstrap/cache & storage/* dijalankan sebagai user aplikasi (runuser) agar
+#     tidak ada file ber-owner root yang menghalangi update berikutnya.
 #
 # Opsi:
 #   --mode daily|bugfix|full  Mode update (default: daily)
@@ -64,6 +71,49 @@ APP_GROUP="${APP_GROUP:-}"
 PHP_VERSION="${PHP_VERSION:-8.4}"
 BRANCH="${BRANCH:-main}"
 SCRIPT_NAME="$(basename "$0")"
+
+#-------------------------------------------------------------------------------
+# Usage / bantuan
+#-------------------------------------------------------------------------------
+usage() {
+    echo "ForMysha Update Script"
+    echo ""
+    echo "Usage: bash ${SCRIPT_NAME} [OPTIONS]"
+    echo ""
+    echo "Options:"
+    echo "  --mode daily       Update harian dari git (default)"
+    echo "  --mode bugfix      Update dengan cherry-pick fix tertentu"
+    echo "  --mode full        Full update: git + composer + npm + migrate + cache"
+    echo "  --rollback         Rollback ke commit sebelumnya"
+    echo "  --skip-tests       Skip test sebelum deploy"
+    echo "  --force            Skip konfirmasi"
+    echo "  --fallback-drivers Jika ekstensi redis tidak ada, ubah driver .env ke database"
+    echo "  --fix-env          Terapkan perbaikan .env production (APP_DEBUG=false) setelah konfirmasi"
+    echo "  --help             Tampilkan bantuan"
+    echo ""
+    echo "Environment:"
+    echo "  APP_OWNER=user     User pemilik file aplikasi (default: auto-detect dari artisan, fallback www)"
+    echo "  APP_GROUP=group    Grup pemilik file aplikasi (default: auto-detect, fallback www)"
+    echo "Examples:"
+    echo "  bash ${SCRIPT_NAME}                              # Update harian"
+    echo "  bash ${SCRIPT_NAME} --mode full                  # Full update"
+    echo "  bash ${SCRIPT_NAME} --mode bugfix                # Bug fix update"
+    echo "  bash ${SCRIPT_NAME} --rollback                   # Rollback"
+    echo "  bash ${SCRIPT_NAME} --mode daily --skip-tests    # Update tanpa test"
+    echo "  bash ${SCRIPT_NAME} --fallback-drivers --fix-env # Fallback driver + perbaiki .env"
+}
+
+# `--help` harus bisa dicetak walau PHP/APP_DIR di server sedang bermasalah,
+# jadi short-circuit sebelum resolver PHP dan deteksi direktori aplikasi.
+for _arg in "$@"; do
+    case "${_arg}" in
+        --help|-h)
+            usage
+            exit 0
+            ;;
+    esac
+done
+unset _arg
 
 #-------------------------------------------------------------------------------
 # Deteksi direktori aplikasi
@@ -168,13 +218,110 @@ resolve_php_bin() {
     return 1
 }
 
+#-------------------------------------------------------------------------------
+# Preflight binary PHP — FAIL FAST sebelum composer/artisan dijalankan
+#-------------------------------------------------------------------------------
+# Insiden produksi: `php` di PATH = PHP 8.5 TANPA ekstensi `redis`, sementara
+# .env memakai CACHE_STORE/SESSION_DRIVER/QUEUE_CONNECTION=redis. Setiap artisan
+# lalu fatal di PhpRedisConnector ("Class \"Redis\" not found"). Bila kegagalan
+# terjadi di tengah rantai `... && config:cache`, langkah setelahnya ikut
+# terlewat tanpa peringatan (config.php tidak pernah terbentuk, konfigurasi baru
+# tidak aktif). Karena itu binary diverifikasi SEBELUM composer/artisan menyentuh
+# aplikasi. Nama fungsi & konstanta disamakan dengan deploy.sh agar konsisten.
+PHP_PREFLIGHT_EXTS=("redis" "pdo_mysql" "mbstring")
+
+# FALLBACK_DRIVERS dideklarasikan lebih awal karena preflight berjalan SEBELUM
+# parsing argumen (lihat bagian Parse Arguments) dan `set -u` aktif.
+FALLBACK_DRIVERS=false
+
+assert_php_binary_is_usable() {
+    local ext candidate alternative=""
+    local missing=()
+    local mods ver
+    # Daftar ekstensi wajib bisa diberikan pemanggil sebagai argumen. Bila tidak
+    # ada, dipakai PHP_PREFLIGHT_EXTS. Saat `--fallback-drivers` aktif, pemanggil
+    # hanya mewajibkan pdo_mysql+mbstring (redis akan dialihkan ke database).
+    local required=("${@}")
+
+    if [[ ${#required[@]} -eq 0 ]]; then
+        required=("${PHP_PREFLIGHT_EXTS[@]}")
+    fi
+
+    if [[ ! -x "${PHP_BIN}" ]]; then
+        log_error "PHP CLI tidak dapat dieksekusi: ${PHP_BIN}. Set env PHP_BIN ke binary yang benar, mis. PHP_BIN=/www/server/php/84/bin/php bash ${SCRIPT_NAME}"
+    fi
+
+    if php_has_extensions "${PHP_BIN}" "${required[@]}"; then
+        log_success "Preflight PHP OK: ${PHP_BIN} punya ekstensi ${required[*]}."
+        if [[ "${FALLBACK_DRIVERS}" == "true" ]] && ! php_has_extensions "${PHP_BIN}" redis; then
+            log_warn "Ekstensi 'redis' tidak ada — --fallback-drivers akan mengalihkan driver .env ke database."
+        fi
+        return 0
+    fi
+
+    mods="$("${PHP_BIN}" -m 2>/dev/null || true)"
+    for ext in "${required[@]}"; do
+        grep -qi "^${ext}$" <<< "${mods}" || missing+=("${ext}")
+    done
+    ver="$("${PHP_BIN}" -r 'echo PHP_VERSION;' 2>/dev/null || echo '?')"
+
+    log_warn "Preflight PHP GAGAL: ${PHP_BIN} (versi ${ver}) tidak punya ekstensi wajib: ${missing[*]}"
+
+    # Auto-detect kandidat aaPanel: pakai binary PERTAMA yang lolos SEMUA
+    # ekstensi wajib, agar update rutin tidak berhenti hanya karena `php` di PATH
+    # salah (mis. PHP 8.5 tanpa phpredis).
+    while IFS= read -r candidate; do
+        [[ -n "${candidate}" ]] || continue
+        [[ -x "${candidate}" ]] || continue
+        if [[ "${candidate}" == "${PHP_BIN}" ]]; then
+            continue
+        fi
+        if php_has_extensions "${candidate}" "${required[@]}"; then
+            alternative="${candidate}"
+            break
+        fi
+    done < <(ls -d /www/server/php/*/bin/php 2>/dev/null | sort -rV)
+
+    if [[ -n "${alternative}" ]]; then
+        log_warn "Binary PHP diganti: ${PHP_BIN} -> ${alternative} (kandidat pertama yang punya ${required[*]})."
+        log_warn "Alasan: binary lama tidak punya ekstensi ${missing[*]}; melanjutkan akan fatal di PhpRedisConnector."
+        PHP_BIN="${alternative}"
+        return 0
+    fi
+
+    log_warn "Tidak ada kandidat /www/server/php/*/bin/php yang punya ekstensi ${required[*]}."
+    log_warn "Saran: gunakan binary aaPanel PHP ${PHP_VERSION} yang lengkap, mis. /www/server/php/84/bin/php"
+    log_warn "  Cek manual : /www/server/php/84/bin/php -m"
+    log_warn "  Set env    : PHP_BIN=/www/server/php/84/bin/php bash ${SCRIPT_NAME}"
+    log_warn "  Atau pasang ekstensi: aaPanel > App Store > PHP ${PHP_VERSION} > Settings > Install extension (${missing[*]})."
+    log_error "Preflight PHP gagal — update dihentikan sebelum composer/artisan dijalankan."
+}
+
 PHP_BIN="$(resolve_php_bin || true)"
 if [[ -z "${PHP_BIN}" ]]; then
     log_error "PHP CLI tidak ditemukan. Di aaPanel: App Store -> PHP 8.5/8.4 -> Install, atau set env PHP_BIN=/www/server/php/85/bin/php lalu jalankan ulang."
 fi
 
-# PATH tetap di-prepend agar shebang `#!/usr/bin/env php` (composer, npm script,
-# dsb.) ikut memakai binary yang sama.
+# Pre-scan argumen: `--fallback-drivers` memengaruhi preflight, sementara preflight
+# sendiri berjalan SEBELUM parsing argumen. (`--help` sudah short-circuit di awal.)
+for _pre_arg in "$@"; do
+    case "${_pre_arg}" in
+        --fallback-drivers) FALLBACK_DRIVERS=true ;;
+    esac
+done
+unset _pre_arg
+
+if [[ "${FALLBACK_DRIVERS}" == "true" ]]; then
+    # Tanpa redis tetap sah: driver .env akan dialihkan ke database oleh
+    # check_php_extensions (yang berjalan setelah fungsi .env tersedia).
+    log_warn "--fallback-drivers aktif: ekstensi 'redis' tidak diwajibkan pada preflight binary."
+    assert_php_binary_is_usable "pdo_mysql" "mbstring"
+else
+    assert_php_binary_is_usable
+fi
+
+# PATH di-prepend SETELAH preflight karena PHP_BIN bisa diganti binary lain.
+# Shebang `#!/usr/bin/env php` (composer, npm script, dsb.) ikut binary tersebut.
 export PATH="$(dirname "${PHP_BIN}"):${PATH}"
 export COMPOSER_ALLOW_SUPERUSER=1
 
@@ -408,7 +555,8 @@ fix_permissions() {
 # Preflight ekstensi PHP — FAIL FAST sebelum maintenance mode
 #-------------------------------------------------------------------------------
 REQUIRED_EXTS=("fileinfo" "mbstring" "pdo" "pdo_mysql" "openssl" "tokenizer" "xml" "ctype" "json")
-FALLBACK_DRIVERS=false
+# FALLBACK_DRIVERS sudah dideklarasikan lebih awal (preflight binary berjalan
+# sebelum parsing argumen) — jangan deklarasikan ulang di sini.
 FIX_ENV=false
 
 preflight_extension_help() {
@@ -596,7 +744,9 @@ summary() {
 # Trap dipasang SETELAH PHP_BIN & APP_DIR diketahui agar `artisan up` memakai
 # binary PHP yang benar. Hanya memanggil `artisan up` bila file
 # storage/framework/down benar-benar ada.
-trap 'if [ -f "${APP_DIR}/storage/framework/down" ]; then cd "${APP_DIR}" && "${PHP_BIN}" artisan up >/dev/null 2>&1 || true; fi' EXIT
+# `run_artisan_as_app_user` baru terdefinisi beberapa baris setelah trap ini,
+# tetapi isi trap dievaluasi saat EXIT (setelah semua fungsi terdefinisi).
+trap 'if [ -f "${APP_DIR}/storage/framework/down" ]; then cd "${APP_DIR}" && { run_artisan_as_app_user up >/dev/null 2>&1 || "${PHP_BIN}" artisan up >/dev/null 2>&1 || true; }; fi' EXIT
 
 #-------------------------------------------------------------------------------
 # Update Helper Functions
@@ -620,41 +770,96 @@ enable_maintenance() {
     cd "${APP_DIR}"
     # `--render="errors::503"` valid karena resources/views/errors/503.blade.php
     # sudah ada di repo. Jika view hilang, Laravel fallback ke halaman default.
-    "${PHP_BIN}" artisan down --render="errors::503" --retry=60 --secret="formysha_update_$(date +%s)"
+    # Dijalankan sebagai user aplikasi: `artisan down` menulis
+    # storage/framework/down — bila dibuat root, file itu bisa menghalangi
+    # proses `www` pada update berikutnya.
+    run_artisan_as_app_user down --render="errors::503" --retry=60 --secret="formysha_update_$(date +%s)"
     log_info "Maintenance mode AKTIF."
 }
 
 disable_maintenance() {
     cd "${APP_DIR}"
-    "${PHP_BIN}" artisan up
+    run_artisan_as_app_user up
     log_info "Maintenance mode NONAKTIF."
+}
+
+#-------------------------------------------------------------------------------
+# Eksekusi artisan sebagai user aplikasi (kepemilikan file konsisten)
+#-------------------------------------------------------------------------------
+# Bila skrip dijalankan sebagai root (umum di aaPanel), artisan yang MENULIS
+# bootstrap/cache/* atau storage/* menghasilkan file milik root. Update/deploy
+# berikutnya oleh user `www` lalu gagal menimpanya — insiden nyata:
+# bootstrap/cache/config.php ber-owner root. runuser dipakai sesuai konvensi
+# yang sudah ada di deploy.sh (Step 2).
+run_artisan_as_app_user() {
+    if [[ "$(id -u)" -ne 0 ]]; then
+        "${PHP_BIN}" artisan "$@"
+        return 0
+    fi
+
+    resolve_app_owner
+
+    if ! command -v runuser >/dev/null 2>&1; then
+        log_warn "runuser tidak tersedia — artisan dijalankan sebagai root (kepemilikan cache bisa menjadi root)."
+        "${PHP_BIN}" artisan "$@"
+        return 0
+    fi
+
+    if ! id -u "${APP_OWNER}" >/dev/null 2>&1; then
+        log_warn "User aplikasi '${APP_OWNER}' tidak ditemukan — artisan dijalankan sebagai root."
+        "${PHP_BIN}" artisan "$@"
+        return 0
+    fi
+
+    # runuser mempertahankan cwd, jadi pemanggil wajib sudah `cd "${APP_DIR}"`.
+    runuser -u "${APP_OWNER}" -- "${PHP_BIN}" artisan "$@"
+}
+
+# Satu langkah `artisan *:clear`. Kegagalan DILAPORKAN dengan nama langkahnya,
+# tetapi tidak menelan langkah berikutnya (selalu return 0).
+artisan_cache_step() {
+    if ! run_artisan_as_app_user "$1"; then
+        log_warn "artisan $1 gagal — langkah pembersihan berikutnya tetap dijalankan."
+    fi
+    return 0
 }
 
 clear_all_caches() {
     cd "${APP_DIR}"
 
     log_info "Membersihkan semua cache..."
-    "${PHP_BIN}" artisan config:clear
-    "${PHP_BIN}" artisan route:clear
-    "${PHP_BIN}" artisan view:clear
-    "${PHP_BIN}" artisan event:clear
-    "${PHP_BIN}" artisan cache:clear
+    # Setiap langkah dijalankan TERPISAH dan diperiksa sendiri. Rantai `a && b`
+    # atau sederet perintah di bawah `set -e` membuat satu kegagalan menelan
+    # langkah setelahnya tanpa peringatan — insiden nyata:
+    # `optimize:clear && config:cache` gagal di optimize:clear sehingga
+    # config:cache tidak pernah berjalan dan konfigurasi baru tidak aktif.
+    artisan_cache_step "config:clear"
+    artisan_cache_step "route:clear"
+    artisan_cache_step "view:clear"
+    artisan_cache_step "event:clear"
+    artisan_cache_step "cache:clear"
 
     log_info "Rebuilding cache..."
     if [[ ! -w "${APP_DIR}/bootstrap/cache" ]]; then
         log_warn "bootstrap/cache tidak writable oleh $(id -un); langkah cache akan gagal. Konfigurasi ulang permission dulu."
     fi
+    # config:cache WAJIB berhasil — tanpa file ini perubahan .env/config tidak
+    # pernah aktif. Kegagalan dilaporkan sebagai ERROR (bukan warning yang mudah
+    # terlewat); trap EXIT tetap mengembalikan site dari maintenance mode.
+    if ! run_artisan_as_app_user config:cache; then
+        log_error "config:cache GAGAL — konfigurasi baru TIDAK aktif. Periksa ${APP_DIR}/storage/logs/laravel.log lalu jalankan manual: ${PHP_BIN} artisan config:cache"
+    fi
+
     # Catatan: `route:cache` TIDAK boleh mematikan script. Bila ada Closure route
     # (regresi), Laravel keluar non-zero — dengan `set -e` itu akan abort update
     # dan meninggalkan site di maintenance mode. Route dinamis tetap berfungsi
     # tanpa route cache, jadi cukup ditandai warning.
-    "${PHP_BIN}" artisan config:cache || log_warn "config:cache dilewati."
-    "${PHP_BIN}" artisan route:cache  || log_warn "route:cache dilewati (closure route?)."
-    "${PHP_BIN}" artisan view:cache   || log_warn "view:cache dilewati."
-    "${PHP_BIN}" artisan event:cache  || log_warn "event:cache dilewati."
+    run_artisan_as_app_user route:cache || log_warn "route:cache dilewati (closure route?)."
+    run_artisan_as_app_user view:cache  || log_warn "view:cache dilewati."
+    run_artisan_as_app_user event:cache || log_warn "event:cache dilewati."
 
-    # File cache yang baru dibuat bisa ber-owner root (bila via sudo); kembalikan
-    # ownership ke APP_OWNER agar update berikutnya (user lain) tidak gagal.
+    # Safety net: file cache yang mungkin masih ber-owner root (sisa versi skrip
+    # lama atau `artisan down`) dikembalikan ke APP_OWNER.
     fix_permissions --cache-only
 
     # Reload PHP-FPM agar OPcache memuat kode baru (aaPanel: init.d, bukan systemd).
@@ -680,8 +885,12 @@ migrate_private_storage() {
     cd "${APP_DIR}"
     if "${PHP_BIN}" artisan storage:migrate-private --help &>/dev/null; then
         log_info "Menjalankan storage:migrate-private (media lama -> disk private)..."
-        "${PHP_BIN}" artisan storage:migrate-private || log_warn "storage:migrate-private gagal. Cek log; jalankan manual setelah update."
-        log_success "storage:migrate-private selesai. File asli MASIH dipertahankan di public disk — hapus manual dengan --delete-original setelah verifikasi."
+        # Dijalankan sebagai user aplikasi: perintah ini MENULIS storage/app/private.
+        if run_artisan_as_app_user storage:migrate-private; then
+            log_success "storage:migrate-private selesai. File asli MASIH dipertahankan di public disk — hapus manual dengan --delete-original setelah verifikasi."
+        else
+            log_warn "storage:migrate-private gagal. Cek log; jalankan manual setelah update."
+        fi
     else
         log_warn "Command storage:migrate-private belum tersedia (kode Phase 26 belum ke-pull). Melewati."
     fi
@@ -721,31 +930,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --help|-h)
-            echo "ForMysha Update Script"
-            echo ""
-            echo "Usage: bash ${SCRIPT_NAME} [OPTIONS]"
-            echo ""
-            echo "Options:"
-            echo "  --mode daily       Update harian dari git (default)"
-            echo "  --mode bugfix      Update dengan cherry-pick fix tertentu"
-            echo "  --mode full        Full update: git + composer + npm + migrate + cache"
-            echo "  --rollback         Rollback ke commit sebelumnya"
-            echo "  --skip-tests       Skip test sebelum deploy"
-            echo "  --force            Skip konfirmasi"
-            echo "  --fallback-drivers Jika ekstensi redis tidak ada, ubah driver .env ke database"
-            echo "  --fix-env          Terapkan perbaikan .env production (APP_DEBUG=false) setelah konfirmasi"
-            echo "  --help             Tampilkan bantuan"
-            echo ""
-            echo "Environment:"
-            echo "  APP_OWNER=user     User pemilik file aplikasi (default: auto-detect dari artisan, fallback www)"
-            echo "  APP_GROUP=group    Grup pemilik file aplikasi (default: auto-detect, fallback www)"
-            echo "Examples:"
-            echo "  bash ${SCRIPT_NAME}                              # Update harian"
-            echo "  bash ${SCRIPT_NAME} --mode full                  # Full update"
-            echo "  bash ${SCRIPT_NAME} --mode bugfix                # Bug fix update"
-            echo "  bash ${SCRIPT_NAME} --rollback                   # Rollback"
-            echo "  bash ${SCRIPT_NAME} --mode daily --skip-tests    # Update tanpa test"
-            echo "  bash ${SCRIPT_NAME} --fallback-drivers --fix-env # Fallback driver + perbaiki .env"
+            usage
             exit 0
             ;;
         *)
