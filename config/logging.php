@@ -54,7 +54,11 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+            // Fallback WAJIB `daily`: bila `LOG_STACK` tidak diset di `.env`,
+            // channel `single` akan menulis satu `laravel.log` tanpa rotasi
+            // dan bisa membengkak sampai gigabytes (insiden 1.3 GB di
+            // production). `daily` merotasi per hari + auto-prune.
+            'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
             'ignore_exceptions' => true,
         ],
 
@@ -69,7 +73,9 @@ return [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
-            'days' => env('LOG_DAILY_DAYS', 14),
+            // Retensi file harian. `(int)` cast wajib: env() selalu mengembalikan
+            // string dan handler Monolog butuh integer untuk menghitung file lama.
+            'days' => (int) env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
         ],
 

@@ -1,0 +1,39 @@
+#===============================================================================
+# ForMysha — logrotate untuk storage/logs
+#
+# Pasang sebagai /etc/logrotate.d/formysha:
+#   install -m 0644 deploy/ops/logrotate-laravel /etc/logrotate.d/formysha
+#
+# Kenapa `copytruncate`?
+#   PHP-FPM menahan file descriptor `laravel.log` selama worker hidup. Dengan
+#   `create`/`rotate`, PHP tetap menulis ke inode lama sehingga file hasil
+#   rotasi terus membesar dan disk tidak terbebas. `copytruncate` menyalin isi
+#   lalu mengosongkan file yang SAMA, sehingga writer tidak perlu restart.
+#
+# Kenapa `su www www`?
+#   File log dimiliki www:www. logrotate dijalankan sebagai root; tanpa `su`
+#   file hasil rotasi akan ber-owner root dan PHP-FPM kehilangan izin tulis
+#   (gejala: HTTP 500 "Permission denied" pada storage/logs).
+#
+# Catatan tentang driver `daily`:
+#   Bila LOG_STACK=daily, Laravel sudah memutar file per hari
+#   (`laravel-YYYY-MM-DD.log`) dan menghapusnya sendiri setelah
+#   LOG_DAILY_DAYS. logrotate di sini adalah lapisan pengaman terakhir untuk
+#   file yang TIDAK dikelola Laravel (mis. `laravel.log` sisa channel `single`,
+#   `worker.log` dari Supervisor, atau file yang tertinggal saat config basi).
+#===============================================================================
+
+/www/wwwroot/formysha.my.id/storage/logs/*.log {
+    daily
+    rotate 14
+    maxsize 100M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    dateext
+    dateformat -%Y%m%d-%s
+    su www www
+    createolddir
+}

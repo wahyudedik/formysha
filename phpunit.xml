@@ -28,6 +28,9 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="LOG_CHANNEL" value="stack"/>
+        <env name="LOG_STACK" value="daily"/>
+        <env name="LOG_DAILY_DAYS" value="14"/>
         <env name="SAAS_ENFORCE_WRITE_ACCESS" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
