@@ -877,6 +877,37 @@ if ! is_step_done 2; then
         log_info ".env sudah ada. Melewati."
     fi
 
+    # Normalisasi ownership/mode .env.
+    #
+    # `.env` dibuat via `cp` saat skrip berjalan sebagai ROOT. Bila umask root
+    # ketat (077), file menjadi root:root 600 dan proses `www` TIDAK bisa
+    # membacanya. Yang membuat ini berbahaya: Laravel memakai `safeLoad()`
+    # sehingga .env yang tidak terbaca TIDAK memunculkan error — aplikasi diam
+    # diam jatuh ke default `config/database.php` = sqlite yang tidak ada, plus
+    # APP_KEY kosong. Itulah sumber ribuan error berulang di production.
+    if [[ -f "${ENV_FILE}" ]]; then
+        # Owner .env harus SAMA dengan owner file aplikasi (APP_OWNER/APP_GROUP),
+        # bukan selalu `www`. Pada aaPanel, owner aplikasi sering berupa nama
+        # domain (misalnya `www` vs user lain), dan memaksa `www:www` justru
+        # membuat proses PHP-FPM pemilik asli kehilangan akses baca.
+        resolve_app_owner
+
+        chown "${APP_OWNER}:${APP_GROUP}" "${ENV_FILE}" 2>/dev/null \
+            || log_warn "chown .env gagal — periksa manual: ${ENV_FILE}"
+        chmod 640 "${ENV_FILE}" 2>/dev/null \
+            || log_warn "chmod .env gagal — periksa manual: ${ENV_FILE}"
+
+        if runuser -u "${APP_USER}" -- test -r "${ENV_FILE}" 2>/dev/null; then
+            log_info ".env terbaca oleh ${APP_USER} (mode 640)."
+        else
+            log_warn ".env TIDAK terbaca oleh ${APP_USER} — cek ownership/mode: ${ENV_FILE}"
+        fi
+    fi
+
+    # Hapus config cache agar tidak ada proses (cron/worker) yang sempat membaca
+    # cache hasil .env lama. Cache dibangun ulang di Step 7.
+    rm -f "${APP_DIR}/bootstrap/cache/config.php" 2>/dev/null || true
+
     mark_step 2
 fi
 
@@ -1045,14 +1076,50 @@ fi
 if ! is_step_done 9; then
     log_info "Step 9: Setup Cron Job..."
 
-    # PHP absolut: cron tidak mewarisi PATH script — hindari PHP 8.3 / ekstensi hilang.
-    CRON_LINE="* * * * * cd ${APP_DIR} && ${PHP_BIN} artisan schedule:run >> /dev/null 2>&1"
+    SCHEDULER_LOG="${APP_DIR}/storage/logs/scheduler.log"
 
-    if ! crontab -u "${APP_USER}" -l 2>/dev/null | grep -qF "formysha"; then
-        (crontab -u "${APP_USER}" -l 2>/dev/null; echo "${CRON_LINE}") | crontab -u "${APP_USER}" -
-        log_success "Cron job ditambahkan."
+    # PHP absolut: cron tidak mewarisi PATH script — hindari PHP 8.3 / ekstensi hilang.
+    #
+    # Output TIDAK dibuang ke /dev/null. Kegagalan scheduler yang tidak terlihat
+    # adalah penyebab insiden "laravel.log 1.3 GB" butuh berbulan-bulan terdeteksi.
+    CRON_LINE="* * * * * cd ${APP_DIR} && ${PHP_BIN} artisan schedule:run >> ${SCHEDULER_LOG} 2>&1"
+
+    # PENTING — jangan cocokkan string "formysha".
+    #
+    # `grep -qF "formysha"` (implementasi lama) juga cocok dengan path legacy
+    # /www/wwwroot/formysha (lihat deteksi APP_DIR), sehingga bila crontab sudah
+    # berisi baris lama yang menunjuk salinan aplikasi lain, skrip MELAPORKAN
+    # "Cron job sudah ada" dan TIDAK PERNAH memasang baris yang benar. Gejalanya:
+    # cron terus menjalankan salinan tanpa .env -> Laravel jatuh ke default
+    # sqlite -> ribuan error "database.sqlite does not exist" tiap menit.
+    #
+    # Solusi: cocokkan baris LENGKAP, dan bila tidak sama persis, buang SEMUA
+    # baris `artisan schedule:run` (legacy/duplikat/format lama) lalu tulis ulang
+    # satu baris yang benar. Baris cron non-scheduler tidak disentuh.
+    EXISTING_CRON="$(crontab -u "${APP_USER}" -l 2>/dev/null || true)"
+
+    if [[ -n "${EXISTING_CRON}" ]] && printf '%s\n' "${EXISTING_CRON}" | grep -qxF -- "${CRON_LINE}"; then
+        log_info "Cron job sudah benar (path ${APP_DIR}). Melewati."
     else
-        log_info "Cron job sudah ada. Melewati."
+        NEW_CRON_FILE="$(mktemp)"
+
+        if [[ -n "${EXISTING_CRON}" ]]; then
+            # Pertahankan baris lain; buang hanya scheduler lama agar tidak duplikat.
+            printf '%s\n' "${EXISTING_CRON}" \
+                | grep -vF -- 'artisan schedule:run' \
+                | grep -vE '^[[:space:]]*$' > "${NEW_CRON_FILE}" || true
+
+            if printf '%s\n' "${EXISTING_CRON}" | grep -qF -- 'artisan schedule:run'; then
+                log_warn "Baris schedule:run lama ditemukan dan diganti (kemungkinan menunjuk path aplikasi yang salah)."
+            fi
+        fi
+
+        printf '%s\n' "${CRON_LINE}" >> "${NEW_CRON_FILE}"
+        crontab -u "${APP_USER}" "${NEW_CRON_FILE}"
+        rm -f "${NEW_CRON_FILE}"
+
+        log_success "Cron job dipasang: ${APP_DIR}"
+        log_info "Output scheduler -> ${SCHEDULER_LOG}"
     fi
 
     mark_step 9

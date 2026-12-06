@@ -21,6 +21,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Izinkan SQLite di Production
+    |--------------------------------------------------------------------------
+    |
+    | Secara default ForMysha MENOLAK berjalan di production dengan koneksi
+    | SQLite. Alasannya bukan preferensi gaya, melainkan insiden nyata: proses
+    | tanpa `.env` yang terbaca jatuh ke fallback `sqlite`, file databasenya
+    | tidak ada, dan setiap operasi (cache & session juga default `database`)
+    | menghasilkan error. Dalam satu insiden tercatat ~140.000 baris error dan
+    | `laravel.log` membengkak sampai 1.3 GB tanpa ada yang menyadarinya.
+    |
+    | Bila Anda memang sengaja memakai SQLite di production, set
+    | ALLOW_SQLITE_IN_PRODUCTION=true di `.env`.
+    |
+    */
+
+    'allow_sqlite_in_production' => (bool) env('ALLOW_SQLITE_IN_PRODUCTION', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Database Connections
     |--------------------------------------------------------------------------
     |
